@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/ise_sessions_last_hour/1.0.json",
+  "title": "ISE Connected / Disconnected Devices Report",
+  "description": "Output of ise_sessions_last_hour.py --json. Built from RADIUS Accounting Start/Stop records in Cisco ISE Data Connect (view RADIUS_ACCOUNTING). Each endpoint MAC appears once, classified by its most recent Start or Stop record within the window.",
+  "type": "object",
+  "required": ["schema_version", "source", "generated_at", "window", "summary", "connected", "disconnected"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Version of this report format."
+    },
+    "source": {
+      "type": "object",
+      "required": ["ise_host", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "ise_host": { "type": "string", "description": "ISE MnT node queried (as given in --host)." },
+        "view": { "type": "string", "const": "RADIUS_ACCOUNTING", "description": "Data Connect view queried." }
+      }
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC time the report was produced (ISO 8601)."
+    },
+    "window": {
+      "type": "object",
+      "required": ["minutes", "start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "minutes": { "type": "integer", "minimum": 1, "description": "Look-back window length (--minutes)." },
+        "start": { "type": "string", "format": "date-time", "description": "Window start, UTC (approximate; the query uses the ISE database clock)." },
+        "end": { "type": "string", "format": "date-time", "description": "Window end, UTC." }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["start_stop_records", "unique_devices", "connected", "disconnected"],
+      "additionalProperties": false,
+      "properties": {
+        "start_stop_records": { "type": "integer", "minimum": 0, "description": "Raw Start + Stop accounting records found in the window." },
+        "unique_devices": { "type": "integer", "minimum": 0, "description": "Distinct MAC addresses (connected + disconnected)." },
+        "connected": { "type": "integer", "minimum": 0, "description": "Length of the connected array." },
+        "disconnected": { "type": "integer", "minimum": 0, "description": "Length of the disconnected array." }
+      }
+    },
+    "connected": {
+      "type": "array",
+      "description": "Devices whose latest record in the window is Accounting-Start. Sorted newest first.",
+      "items": { "$ref": "#/$defs/device", "properties": { "status": { "const": "connected" } } }
+    },
+    "disconnected": {
+      "type": "array",
+      "description": "Devices whose latest record in the window is Accounting-Stop. Sorted newest first.",
+      "items": { "$ref": "#/$defs/device", "properties": { "status": { "const": "disconnected" } } }
+    }
+  },
+  "$defs": {
+    "nullableString": { "type": ["string", "null"] },
+    "device": {
+      "type": "object",
+      "required": ["status", "timestamp", "mac_address"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["connected", "disconnected"],
+          "description": "connected = latest record was Start; disconnected = latest record was Stop."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time of the latest Start/Stop record (ISE TIMESTAMP_TIMEZONE), ISO 8601 with offset."
+        },
+        "mac_address": {
+          "type": "string",
+          "description": "Endpoint MAC (CALLING_STATION_ID), upper-cased. Usually AA-BB-CC-DD-EE-FF; 'UNKNOWN' if ISE had none."
+        },
+        "username": { "$ref": "#/$defs/nullableString", "description": "USERNAME (often the MAC for MAB sessions)." },
+        "endpoint_ip": { "$ref": "#/$defs/nullableString", "description": "FRAMED_IP_ADDRESS - endpoint IP, if the NAD reported it." },
+        "nas_ip": { "$ref": "#/$defs/nullableString", "description": "NAS_IP_ADDRESS - switch / WLC that sent the record." },
+        "network_device_name": { "$ref": "#/$defs/nullableString", "description": "DEVICE_NAME - ISE network device name; null if the column doesn't exist in this ISE version." },
+        "nas_port_id": { "$ref": "#/$defs/nullableString", "description": "NAS_PORT_ID - switch port or WLAN interface; null if not present." },
+        "session_id": { "$ref": "#/$defs/nullableString", "description": "ACCT_SESSION_ID - RADIUS accounting session ID." },
+        "session_time_seconds": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "ACCT_SESSION_TIME - session length in seconds. Normally only set on disconnected (Stop) records."
+        },
+        "terminate_cause": {
+          "$ref": "#/$defs/nullableString",
+          "description": "ACCT_TERMINATE_CAUSE - why the session ended (e.g. User-Request, Lost-Carrier, Idle-Timeout). Normally only set on Stop records."
+        }
+      }
+    }
+  }
+}
